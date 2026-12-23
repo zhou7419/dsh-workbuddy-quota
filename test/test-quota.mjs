@@ -9,6 +9,14 @@ const assert = (cond, msg) => {
 	console.log(`ok - ${msg}`);
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(predicate, timeoutMs = 2000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return true;
+		await sleep(5);
+	}
+	return predicate();
+}
 const envelope = (rpcId, method, payload = {}) => ({
 	type: "client-request",
 	rpcId,
@@ -84,6 +92,12 @@ async function makeTempConfig(overrides = {}) {
 	return { dir, dataDir, config };
 }
 
+async function removeTempDir(dir) {
+	// The plugin's startup work can still be writing on Windows when a test
+	// finishes; retry the removal while those short-lived writes settle.
+	await fs.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+}
+
 async function seedLegacy(dir, count = 2) {
 	const paths = [];
 	for (let i = 0; i < count; i += 1) {
@@ -143,7 +157,7 @@ try {
 			);
 			assert(rejected.status === 401, "trust fence rejection is surfaced");
 		} finally {
-			await fs.rm(dir, { recursive: true, force: true });
+			await removeTempDir(dir);
 		}
 	}
 
@@ -167,10 +181,12 @@ try {
 			assert(accounts.every((account) => account.credentialConfigured === true), "credentials copied into data dir");
 			const saved = JSON.parse(await fs.readFile(path.join(dataDir, "accounts.json"), "utf8"));
 			assert(saved.accounts.length === 2, "accounts.json persisted");
-			const mode = (await fs.stat(path.join(dataDir, "accounts", "primary.json"))).mode & 0o777;
-			assert(mode === 0o600, `migrated credentials stay 0600 (got ${mode.toString(8)})`);
+			if (process.platform !== "win32") {
+				const mode = (await fs.stat(path.join(dataDir, "accounts", "primary.json"))).mode & 0o777;
+				assert(mode === 0o600, `migrated credentials stay 0600 (got ${mode.toString(8)})`);
+			}
 		} finally {
-			await fs.rm(dir, { recursive: true, force: true });
+			await removeTempDir(dir);
 		}
 	}
 
@@ -283,7 +299,7 @@ try {
 			assert(fwb.errorCode === "token-refresh-failed", `refresh failure errorCode (got ${fwb.errorCode})`);
 			assert(fwb.errorDetail === "bad refresh token", `refresh failure detail (got ${fwb.errorDetail})`);
 		} finally {
-			await fs.rm(dir, { recursive: true, force: true });
+			await removeTempDir(dir);
 		}
 	}
 
@@ -349,8 +365,8 @@ try {
 			const { ctx, getRoute, intervals, timeouts } = makeCtx();
 			apply(ctx, config);
 			const route = getRoute();
-			// Let ready resolve and register the interval.
-			await sleep(10);
+			// Let the asynchronous startup finish and register the interval.
+			await waitFor(() => intervals.length >= 1 && timeouts.length >= 1);
 			assert(intervals.length >= 1 && intervals[0].delay > 0, "scheduler interval registered");
 			assert(timeouts.length >= 1, "startup tick scheduled");
 
@@ -463,7 +479,7 @@ try {
 			const { ctx: ctx2, getRoute: getRoute2, intervals: intervals2 } = makeCtx();
 			apply(ctx2, { ...config, checkinTime: "00:00" });
 			const route2 = getRoute2();
-			await sleep(10);
+			await waitFor(() => intervals2.length >= 1);
 			intervals2[0].callback();
 			let dailySnapshot = null;
 			for (let i = 0; i < 100; i += 1) {
@@ -476,7 +492,7 @@ try {
 			assert(dailySnapshot.total === 2, "daily batch includes both accounts");
 			assert(intervals2[0].delay === 30000, "daily tick period is 30s");
 		} finally {
-			await fs.rm(dir, { recursive: true, force: true });
+			await removeTempDir(dir);
 		}
 	}
 

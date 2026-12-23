@@ -1,6 +1,5 @@
 /* Structural validation for the dsh-workbuddy-quota client bundle. */
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
 
 const assert = (cond, msg) => {
 	if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -25,7 +24,7 @@ assert(
 );
 assert(source.includes("createPortal(popoverNode, document.body)"), "popover portals to document.body");
 
-await import(pathToFileURL(new URL("../lib/client.js", import.meta.url).pathname).href);
+await import(new URL("../lib/client.js", import.meta.url).href);
 
 assert(registration !== null, "bundle registered via window.__ModuleLoader__.load");
 assert(registration.id === "dsh-workbuddy-quota", "registration id equals package name");
