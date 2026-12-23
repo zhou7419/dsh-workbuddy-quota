@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-workbuddy settings",
+    "description": "Manage WorkBuddy accounts in Settings: connect with device authorization, delete accounts, view credits, run batch check-ins one minute apart, and let the Host run staggered daily check-ins with a check-in log."
+  }
+}

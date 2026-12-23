@@ -1,0 +1,16 @@
+# dsh bundle patch: inserts this plugin into a profile's layer stack.
+- insert:
+    - id: workbuddy-quota
+      name: dsh-workbuddy-quota
+      config:
+        baseURL: https://www.workbuddy.cn
+        refreshURL: https://copilot.tencent.com/v2/plugin/auth/token/refresh
+        authBaseURL: https://copilot.tencent.com
+        refreshIntervalMs: 30000
+        requestTimeoutMs: 10000
+        checkinEnabled: true
+        checkinTime: "09:05"
+        checkinIntervalMs: 60000
+        checkinTimeZone: Asia/Shanghai
+        deepseekBaseURL: https://api.deepseek.com
+        deepseekApiKeyRef: DEEPSEEK_API_KEY

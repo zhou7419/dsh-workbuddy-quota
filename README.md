@@ -1,0 +1,103 @@
+# dsh-workbuddy-quota
+
+DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看剩余积分，并在 **Host 内部**自动完成每日签到和批量签到。
+
+## 功能
+
+### 设置页：`dsh-workbuddy`
+
+在 DSH 设置中新增一项 **`dsh-workbuddy`** 配置页，支持：
+
+- **添加 WorkBuddy**
+  - 点击「添加 WorkBuddy」后弹出 WorkBuddy 授权窗口
+  - 插件通过 WorkBuddy 设备授权流生成授权链接并自动打开浏览器
+  - 授权完成后自动轮询 token，把账号凭证保存到插件数据目录并加入列表
+  - 重复授权同一账号（相同 `uid`）会更新凭证，不会产生重复条目
+- **WorkBuddy 账号列表**
+  - 显示账号名称、UID、接入时间、今日签到状态、连续签到天数、最近签到时间
+  - 每个账号支持「签到」和「删除」
+  - 删除会同时移除账号配置和本地凭证文件
+- **查看签到日志**
+  - 在「添加 WorkBuddy」按钮旁边
+  - 显示签到、添加账号、删除账号的历史记录（成功 / 已签到 / 跳过 / 失败）
+- **批量签到**
+  - 点击「批量签到」后按账号列表顺序依次签到
+  - **每个 WorkBuddy 签到任务间隔 1 分钟**（`checkinIntervalMs` 默认 `60000`，可在配置中调整）
+  - 签到过程中在页面显示进度
+- **Host 内部自动签到**
+  - 不需要在 DSH 中创建自动化任务（Schedule 任务）
+  - Host 定时检查是否到达每日签到时间，按账号顺序自动签到，账号之间同样间隔 1 分钟
+  - 默认每日 `09:05`（`checkinTime`），第 2 个账号顺延到 `09:06`，第 3 个账号顺延到 `09:07`
+  - Host 未运行错过时间时，下次启动会补签当天未处理的账号
+  - 当天已签到 / 重复触发时按幂等成功处理
+
+### 侧边栏胶囊
+
+- 保留原有的两个 WorkBuddy 积分胶囊和一个 DeepSeek 余额胶囊
+- 展开侧边栏时显示标志与剩余积分；收起时显示圆形图标
+- 点击胶囊查看积分明细并手动刷新
+- Host 端缓存 30 秒，浏览器每 60 秒轮询
+
+## 数据与凭证
+
+默认数据目录为 `${DSH_HOME}/workbuddy`（未设置 `DSH_HOME` 时使用 `~/.dsh/workbuddy`），也可以通过配置项 `dataDir` 指定：
+
+```text
+<dataDir>/
+  accounts.json          # 账号列表（不包含 token）
+  accounts/<id>.json     # 每个账号的设备授权凭证，权限 0600
+  state.json             # 每个账号的签到状态
+  checkin.log            # JSON Lines 签到/账号操作日志
+```
+
+首次升级时会自动迁移旧配置中的 `credentialsPath` 和 `secondaryCredentialsPath`：
+
+- 分别导入为 `primary`、`secondary` 账号
+- 凭证复制到数据目录，旧文件不被修改
+- 迁移只执行一次；之后在设置页删除账号不会再被旧文件重新导入
+
+浏览器端永远拿不到 `accessToken` / `refreshToken`。令牌续期使用每个凭证文件独立的进程间锁，并原子回写文件。
+
+## 配置
+
+`cordis.patch.yml` 的 `config` 字段：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `dataDir` | `${DSH_HOME}/workbuddy` | 插件数据目录 |
+| `baseURL` | `https://www.workbuddy.cn` | WorkBuddy 计费 API 地址 |
+| `refreshURL` | `https://copilot.tencent.com/v2/plugin/auth/token/refresh` | 令牌续期地址 |
+| `authBaseURL` | `https://copilot.tencent.com` | 设备授权接口地址 |
+| `refreshIntervalMs` | `30000` | 积分结果服务端缓存窗口（毫秒） |
+| `requestTimeoutMs` | `10000` | 单次上游请求超时（毫秒） |
+| `checkinEnabled` | `true` | 是否启用 Host 内部每日自动签到 |
+| `checkinTime` | `"09:05"` | 每日自动签到开始时间（本地时间） |
+| `checkinIntervalMs` | `60000` | 批量/每日签到中账号之间的间隔（毫秒） |
+| `checkinTimeZone` | `Asia/Shanghai` | 每日签到使用的 IANA 时区 |
+| `deepseekBaseURL` | `https://api.deepseek.com` | DeepSeek 余额接口地址 |
+| `deepseekApiKeyRef` | `DEEPSEEK_API_KEY` | DeepSeek API Key 的凭证引用名 |
+| `credentialsPath` | — | 旧版兼容：迁移用第一份旧凭证路径 |
+| `secondaryCredentialsPath` | — | 旧版兼容：迁移用第二份旧凭证路径 |
+
+## 安装
+
+在 DSH 中通过 **Plugins → Add plugin** 填写本地目录，或使用 `plugin_manager` 安装该目录。桌面端使用独立的 `desktop` profile，需要在那里安装并重启/重载后生效。安装后：
+
+1. 打开 **设置 → dsh-workbuddy**
+2. 点击 **添加 WorkBuddy**，在浏览器完成设备授权
+3. 账号自动出现在列表中，可点击 **批量签到** 或 **查看签到日志**
+4. 如需每日自动签到，保持 DSH Host 运行即可
+
+## 开发与测试
+
+```bash
+node test/test-quota.mjs        # Host 路由、迁移、积分、续期、签到、批量间隔、日志、授权、删除、调度
+node test/test-client.mjs       # 客户端模块注册、字典、设置页与侧边栏槽位
+```
+
+## 限制与说明
+
+- 插件定时器依赖 DSH Host 运行。桌面端关闭期间不会执行，但下次启动会补签当天未处理的账号。
+- 每日签到在第一个账号到达 `checkinTime` 后，把当天尚未处理的账号作为一个批次依次执行，账号之间保持 `checkinIntervalMs` 间隔。
+- WorkBuddy 标志取自 WorkBuddy 官网品牌资源，用于标识 WorkBuddy 服务；其余代码为 MIT 许可。
+- 本插件只读取凭证、查询积分和调用 WorkBuddy 签到接口，不会修改模型网关配置。
