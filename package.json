@@ -1,7 +1,7 @@
 {
   "name": "dsh-workbuddy-quota",
-  "description": "DSH plugin: manage WorkBuddy accounts, show credits, run staggered daily check-ins inside the Host, and view check-in logs.",
-  "version": "0.2.0",
+  "description": "DSH plugin: manage WorkBuddy accounts in Settings, show per-account credits, run staggered daily check-ins inside the Host, view check-in logs, and control bottom-left credit capsules.",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

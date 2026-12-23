@@ -63,6 +63,33 @@ assert(
 	"exports.inject is [slots, locale]"
 );
 
+globalThis.fetch = async (url, init = {}) => {
+	let envelope = {};
+	try {
+		envelope = JSON.parse(init.body || "{}");
+	} catch {}
+	const method = envelope.method;
+	let value = {};
+	if (method === "accounts") {
+		value = {
+			accounts: [
+				{ id: "primary", label: "WorkBuddy" },
+				{ id: "secondary", label: "WorkBuddy 2" }
+			],
+			batch: null,
+			display: { sidebarEnabled: true, accounts: {}, deepseek: true },
+			config: { checkinTime: "09:05", checkinIntervalMs: 60000, checkinTimeZone: "Asia/Shanghai" }
+		};
+	} else if (method === "displayGet" || method === "displaySet") {
+		value = { sidebarEnabled: true, accounts: {}, deepseek: true };
+	}
+	return Response.json({
+		type: "server-response",
+		rpcId: envelope.rpcId || "x",
+		result: { ok: true, value }
+	});
+};
+
 let dictionaries = null;
 let namespace = null;
 let effectLabels = [];
@@ -98,6 +125,7 @@ const ctx = {
 	}
 };
 moduleExports.apply(ctx);
+await new Promise((resolve) => setTimeout(resolve, 30));
 
 assert(namespace === "workbuddy-quota", "locale namespace");
 assert(dictionaries && dictionaries.zh && dictionaries.en, "zh and en dictionaries registered");
@@ -121,9 +149,14 @@ const pills = registerCalls.filter((call) => call.options.name === "sidebar.foot
 assert(pills.length === 3, "three sidebar pill registrations performed");
 assert(
 	JSON.stringify(pills.map((call) => call.options.id)) ===
-		JSON.stringify(["workbuddy-quota", "workbuddy-quota-2", "deepseek-balance"]),
-	"entry ids are workbuddy-quota, workbuddy-quota-2 and deepseek-balance"
+		JSON.stringify(["workbuddy-quota-primary", "workbuddy-quota-secondary", "deepseek-balance"]),
+	"pill ids follow connected accounts plus deepseek"
 );
+assert(
+	pills[0].options.inject().pillKey === "primary" && pills[2].options.inject().pillKey === "deepseek",
+	"pills inject their display switch keys"
+);
+assert(pills.every((call) => typeof call.component === "function"), "pill entry components registered");
 assert(
 	registerCalls.every((call) => call.options.locale === "workbuddy-quota"),
 	"slot entries use plugin locale namespace"

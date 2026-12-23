@@ -356,6 +356,29 @@ try {
 
 			const added = await callRoute(route, "accounts");
 			assert(added.payload.result.value.accounts.length === 2, "two accounts present");
+			assert(added.payload.result.value.display.sidebarEnabled === true, "accounts include display settings");
+
+			// Bottom-left quota display master/individual switches persist.
+			const display0 = await callRoute(route, "displayGet");
+			assert(display0.payload.result.ok === true && display0.payload.result.value.sidebarEnabled === true, "displayGet defaults to enabled");
+			const display1 = await callRoute(route, "displaySet", {
+				sidebarEnabled: false,
+				accounts: { primary: false, secondary: true },
+				deepseek: false
+			});
+			assert(display1.payload.result.ok === true, "displaySet ok");
+			assert(display1.payload.result.value.sidebarEnabled === false, "master switch saved");
+			assert(display1.payload.result.value.accounts.primary === false, "primary display switch saved");
+			assert(display1.payload.result.value.accounts.secondary === true, "secondary display switch saved");
+			assert(display1.payload.result.value.deepseek === false, "deepseek display switch saved");
+			const persistedSettings = JSON.parse(await fs.readFile(path.join(config.dataDir, "settings.json"), "utf8"));
+			assert(persistedSettings.sidebar.enabled === false && persistedSettings.sidebar.accounts.primary === false, "display settings persisted to settings.json");
+			const display2 = await callRoute(route, "displaySet", {
+				sidebarEnabled: true,
+				accounts: { primary: true, secondary: true },
+				deepseek: true
+			});
+			assert(display2.payload.result.value.sidebarEnabled === true && display2.payload.result.value.accounts.primary === true, "display switches restore");
 
 			// Single check-in.
 			const one = await callRoute(route, "checkin", { account: "primary" });
