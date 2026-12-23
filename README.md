@@ -45,19 +45,15 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
 
 ## WorkBuddy 模型接入
 
-插件通过 bundle patch 配置 DSH 内置的 `llm-pi-ai` 适配器，随插件安装/启用自动提供两个 WorkBuddy 模型路由：
+插件 Host 直接通过 `ctx.llm.registerAdapter()` 注册 WorkBuddy 模型路由，使用插件里已接入的 WorkBuddy 账号凭证调用 WorkBuddy 上游 `/v2/chat/completions`，**不再需要运行 wb2api 网关，也不需要另外配置模型 API Key**。
 
-| 路由 | 显示名称 | 默认网关地址 | API Key 引用 |
-| --- | --- | --- | --- |
-| `workbuddy` | WorkBuddy | `http://172.18.0.1:8787/v1` | `WORKBUDDY_API_KEY` |
-| `workbuddy2` | WorkBuddy 2 | `http://127.0.0.1:8788/v1` | `WORKBUDDY2_API_KEY` |
-
-可用模型：`deepseek-v4-flash`、`glm-5.3-flash`、`hunyuan-chat`。
-
-- 模型请求仍由两个 wb2api OpenAI 兼容网关转发到 WorkBuddy；插件负责提供 DSH 侧的路由配置。
-- 第二个账号的模型路由依赖本机 `wb2api-2` 网关（默认端口 8788）处于运行状态。
-- API Key 只以凭证引用名出现，值保存在 DSH credentials 中。
-- 如需修改网关地址、模型或 Key 引用名，在 profile 的 `cordis.patch.yml` 中用相同 id `llm-pi-ai` 覆盖即可；插件卸载/停用后这些由插件提供的模型路由随之移除。
+- 账号列表中的第 1 个账号注册为 provider `workbuddy`，第 2 个账号注册为 `workbuddy2`，更多账号注册为 `workbuddy-<account id>`
+- provider 显示名称跟随账号名称，账号改名后模型选择器里的名称也会同步更新；删除账号后对应模型路由自动移除
+- 支持 WorkBuddy 对话模型全集（`deepseek-v4-flash`、`deepseek-v4-pro`、`glm-5.3-flash`、`hunyuan-chat`、`kimi-k2.5` 等 32 个对话模型）
+- 支持 SSE 流式输出、`reasoning_content` 思考内容、OpenAI 风格 tools / tool_calls、`reasoning_effort`（off/low/medium/high/max，默认 max）、usage 统计
+- 直接复用账号凭证的自动刷新（401 自动续期一次，与额度/签到共用同一把凭证锁）
+- WorkBuddy 上游会拦截带 `User-Agent` 的请求（返回 `request illegal`），因此模型请求按 WorkBuddy 客户端行为不发送 `User-Agent`
+- 插件 patch 同时默认应用 WorkBuddy 内容审核所需的系统提示词规避配置（关闭默认身份句、`file-reference-local`、`harness-dev-context`），用户 profile patch 仍可覆盖
 
 ## 数据与凭证
 
@@ -114,6 +110,7 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
 
 ```bash
 node test/test-quota.mjs        # Host 路由、迁移、积分、续期、签到、批量间隔、日志、授权、删除、调度
+node test/test-model.mjs        # 直连模型适配器：请求转换、流式、思考、工具调用、401 续期、动态路由
 node test/test-client.mjs       # 客户端模块注册、字典、设置页与侧边栏槽位
 ```
 

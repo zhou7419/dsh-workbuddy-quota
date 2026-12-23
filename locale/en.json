@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-workbuddy settings",
-    "description": "Manage and rename WorkBuddy accounts and credits in Settings, run staggered daily check-ins and batch check-ins, view check-in logs, control bottom-left credit capsules, and provide WorkBuddy / WorkBuddy 2 model routes."
+    "description": "Manage and rename WorkBuddy accounts and credits in Settings, run internal daily/batch check-ins with logs, control bottom-left credit capsules, and call WorkBuddy models directly through the plugin without a wb2api gateway."
   }
 }

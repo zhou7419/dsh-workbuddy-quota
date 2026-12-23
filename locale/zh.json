@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-workbuddy 配置",
-    "description": "在设置中管理 WorkBuddy 账号与额度：设备授权添加/删除/改名账号、在账号列表显示剩余积分、批量签到（间隔一分钟）、查看签到日志；Host 内部自动每日签到；左下角额度徽标总开关和按账号分别开关；并随插件提供 WorkBuddy / WorkBuddy 2 模型路由。"
+    "description": "在设置中管理 WorkBuddy 账号与额度：设备授权添加/删除/改名账号、显示剩余积分、批量签到与签到日志、左下角额度显示开关；并由插件直接提供 WorkBuddy 模型路由，无需 wb2api 网关。"
   }
 }

@@ -25,13 +25,19 @@ const envelope = (rpcId, method, payload = {}) => ({
 });
 
 const patchText = await fs.readFile(new URL("../cordis.patch.yml", import.meta.url), "utf8");
-assert(patchText.includes("id: llm-pi-ai"), "plugin patch configures llm-pi-ai");
-assert(patchText.includes("workbuddy:") && patchText.includes("workbuddy2:"), "plugin patch provides both WorkBuddy model routes");
-assert(patchText.includes("WORKBUDDY_API_KEY") && patchText.includes("WORKBUDDY2_API_KEY"), "model routes use credential references");
+assert(patchText.includes("id: workbuddy-quota"), "plugin patch inserts workbuddy-quota");
+assert(!/^\s*-\s*id:\s*llm-pi-ai/m.test(patchText), "model routes are registered by the plugin Host instead of an llm-pi-ai row");
 
 console.log("exports:", JSON.stringify({ name, inject, applyIsFn: typeof apply === "function" }));
 assert(name === "dsh-workbuddy-quota", "plugin name");
-assert(Array.isArray(inject) && inject.includes("connection") && inject.includes("credentials") && inject.includes("timer"), "injects connection, credentials, timer");
+assert(
+	Array.isArray(inject) &&
+		inject.includes("connection") &&
+		inject.includes("credentials") &&
+		inject.includes("timer") &&
+		inject.includes("llm"),
+	"injects connection, credentials, timer, llm"
+);
 assert(typeof apply === "function", "apply is a function");
 
 function makeCtx(options = {}) {
