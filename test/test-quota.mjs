@@ -356,6 +356,22 @@ try {
 
 			const added = await callRoute(route, "accounts");
 			assert(added.payload.result.value.accounts.length === 2, "two accounts present");
+
+			// Rename an account, validate empty/too-long names, and persist the label.
+			const renamed = await callRoute(route, "renameAccount", { id: "secondary", label: "  我的工作助手  " });
+			assert(renamed.payload.result.ok === true, "renameAccount ok");
+			assert(renamed.payload.result.value.account.label === "我的工作助手", "rename trims and returns new label");
+			const renamedList = await callRoute(route, "accounts");
+			const renamedSecondary = renamedList.payload.result.value.accounts.find((account) => account.id === "secondary");
+			assert(renamedSecondary.label === "我的工作助手", "renamed label appears in accounts list");
+			const savedAccounts = JSON.parse(await fs.readFile(path.join(config.dataDir, "accounts.json"), "utf8"));
+			assert(savedAccounts.accounts.find((account) => account.id === "secondary").label === "我的工作助手", "renamed label persisted");
+			const emptyRename = await callRoute(route, "renameAccount", { id: "secondary", label: "   " });
+			assert(emptyRename.payload.result.ok === false && emptyRename.payload.result.error.code === "invalid-label", "empty label rejected");
+			const longRename = await callRoute(route, "renameAccount", { id: "secondary", label: "x".repeat(41) });
+			assert(longRename.payload.result.ok === false && longRename.payload.result.error.code === "invalid-label", "long label rejected");
+			const restoreRename = await callRoute(route, "renameAccount", { id: "secondary", label: "WorkBuddy 2" });
+			assert(restoreRename.payload.result.ok === true, "rename back ok");
 			assert(added.payload.result.value.display.sidebarEnabled === true, "accounts include display settings");
 
 			// Bottom-left quota display master/individual switches persist.

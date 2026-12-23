@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-workbuddy settings",
-    "description": "Manage WorkBuddy accounts and credits in Settings: connect with device authorization, delete accounts, see per-account remaining credits, run batch check-ins one minute apart, view check-in logs, let the Host run staggered daily check-ins, and control bottom-left credit capsules with a master switch and per-account switches."
+    "description": "Manage and rename WorkBuddy accounts and credits in Settings: connect with device authorization, delete or rename accounts, see per-account remaining credits, run batch check-ins one minute apart, view check-in logs, let the Host run staggered daily check-ins, and control bottom-left credit capsules with a master switch and per-account switches."
   }
 }
