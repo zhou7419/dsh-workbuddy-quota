@@ -43,6 +43,22 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
   - **分别开关**：每个 WorkBuddy 账号可单独控制是否显示左下角徽标，DeepSeek 余额也有独立开关
   - 开关状态立即生效并持久化到 `settings.json`
 
+## WorkBuddy 模型接入
+
+插件通过 bundle patch 配置 DSH 内置的 `llm-pi-ai` 适配器，随插件安装/启用自动提供两个 WorkBuddy 模型路由：
+
+| 路由 | 显示名称 | 默认网关地址 | API Key 引用 |
+| --- | --- | --- | --- |
+| `workbuddy` | WorkBuddy | `http://172.18.0.1:8787/v1` | `WORKBUDDY_API_KEY` |
+| `workbuddy2` | WorkBuddy 2 | `http://127.0.0.1:8788/v1` | `WORKBUDDY2_API_KEY` |
+
+可用模型：`deepseek-v4-flash`、`glm-5.3-flash`、`hunyuan-chat`。
+
+- 模型请求仍由两个 wb2api OpenAI 兼容网关转发到 WorkBuddy；插件负责提供 DSH 侧的路由配置。
+- 第二个账号的模型路由依赖本机 `wb2api-2` 网关（默认端口 8788）处于运行状态。
+- API Key 只以凭证引用名出现，值保存在 DSH credentials 中。
+- 如需修改网关地址、模型或 Key 引用名，在 profile 的 `cordis.patch.yml` 中用相同 id `llm-pi-ai` 覆盖即可；插件卸载/停用后这些由插件提供的模型路由随之移除。
+
 ## 数据与凭证
 
 默认数据目录为 `${DSH_HOME}/workbuddy`（未设置 `DSH_HOME` 时使用 `~/.dsh/workbuddy`），也可以通过配置项 `dataDir` 指定：

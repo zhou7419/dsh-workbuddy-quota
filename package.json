@@ -1,7 +1,7 @@
 {
   "name": "dsh-workbuddy-quota",
-  "description": "DSH plugin: manage and rename WorkBuddy accounts in Settings, show per-account credits, run staggered daily check-ins inside the Host, view check-in logs, and control bottom-left credit capsules.",
-  "version": "0.3.1",
+  "description": "DSH plugin: manage and rename WorkBuddy accounts in Settings, show per-account credits, run staggered daily check-ins inside the Host, view check-in logs, control bottom-left credit capsules, and provide WorkBuddy model routes.",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

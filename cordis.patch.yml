@@ -1,4 +1,42 @@
 # dsh bundle patch: inserts this plugin into a profile's layer stack.
+#
+# WorkBuddy model routes are provided by the built-in llm-pi-ai adapter as part
+# of this plugin. The upstream endpoints are the two wb2api gateways; override
+# this row in the profile patch (same id: llm-pi-ai) to change endpoints, keys,
+# or models. `apiKeyEnv` names credential references, never plain secrets.
+- id: llm-pi-ai
+  config:
+    providers:
+      workbuddy:
+        displayName: WorkBuddy
+        apiKeyEnv: WORKBUDDY_API_KEY
+        api: openai-completions
+        baseURL: http://172.18.0.1:8787/v1
+        models:
+          - id: deepseek-v4-flash
+            contextWindow: 128000
+            maxTokens: 16384
+          - id: glm-5.3-flash
+            contextWindow: 128000
+            maxTokens: 16384
+          - id: hunyuan-chat
+            contextWindow: 128000
+            maxTokens: 16384
+      workbuddy2:
+        displayName: WorkBuddy 2
+        apiKeyEnv: WORKBUDDY2_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:8788/v1
+        models:
+          - id: deepseek-v4-flash
+            contextWindow: 128000
+            maxTokens: 16384
+          - id: glm-5.3-flash
+            contextWindow: 128000
+            maxTokens: 16384
+          - id: hunyuan-chat
+            contextWindow: 128000
+            maxTokens: 16384
 - insert:
     - id: workbuddy-quota
       name: dsh-workbuddy-quota

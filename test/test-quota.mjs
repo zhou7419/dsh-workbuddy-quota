@@ -24,6 +24,11 @@ const envelope = (rpcId, method, payload = {}) => ({
 	payload
 });
 
+const patchText = await fs.readFile(new URL("../cordis.patch.yml", import.meta.url), "utf8");
+assert(patchText.includes("id: llm-pi-ai"), "plugin patch configures llm-pi-ai");
+assert(patchText.includes("workbuddy:") && patchText.includes("workbuddy2:"), "plugin patch provides both WorkBuddy model routes");
+assert(patchText.includes("WORKBUDDY_API_KEY") && patchText.includes("WORKBUDDY2_API_KEY"), "model routes use credential references");
+
 console.log("exports:", JSON.stringify({ name, inject, applyIsFn: typeof apply === "function" }));
 assert(name === "dsh-workbuddy-quota", "plugin name");
 assert(Array.isArray(inject) && inject.includes("connection") && inject.includes("credentials") && inject.includes("timer"), "injects connection, credentials, timer");
