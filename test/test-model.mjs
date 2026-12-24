@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { apply } from "../lib/index.js";
-import { buildRequestBody, llmFailure, toOpenAIMessages } from "../lib/model.js";
+import { WORKBUDDY_MODELS, buildRequestBody, llmFailure, normalizeVisibleModels, toOpenAIMessages } from "../lib/model.js";
 
 const assert = (cond, msg) => {
 	if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -42,6 +42,7 @@ function makeCtx() {
 	let adapter = null;
 	let routes = [];
 	const replaceCalls = [];
+	const emits = [];
 	const ctx = {
 		connection: {
 			requestRejection: () => undefined,
@@ -69,6 +70,9 @@ function makeCtx() {
 				};
 			}
 		},
+		emit(event, payload) {
+			emits.push({ event, payload });
+		},
 		logger: { warn() {} }
 	};
 	return {
@@ -76,7 +80,8 @@ function makeCtx() {
 		getRoute: () => route,
 		getAdapter: () => adapter,
 		getRoutes: () => routes,
-		replaceCalls
+		replaceCalls,
+		emits
 	};
 }
 
@@ -218,12 +223,71 @@ try {
 			await waitFor(() => fake.getAdapter() !== null && fake.getRoutes().length === 2);
 			assert(JSON.stringify(fake.getRoutes()) === JSON.stringify(["workbuddy", "workbuddy2"]), "first two accounts register workbuddy/workbuddy2 routes");
 			const adapter = fake.getAdapter();
+			const route = fake.getRoute();
 			assert(adapter.providerInfo("workbuddy").name === "Test One", "provider display name uses account label");
 			assert(adapter.providerInfo("workbuddy2").name === "WorkBuddy 2", "fallback display name");
 
 			const models = await adapter.listModels("workbuddy");
 			assert(models.some((model) => model.id === "deepseek-v4-flash"), "model catalog includes deepseek-v4-flash");
 			assert(models.every((model) => model.provider === "workbuddy"), "model entries carry provider");
+			assert(models.length === 32 && WORKBUDDY_MODELS.length === 32, "default catalog exposes all 32 models");
+
+			// Model visibility: persisted allowlist, applied to every WorkBuddy provider,
+			// canonicalized, announced through llm/models-updated, and reloaded on restart.
+			const allModelState = await callRoute(route, "modelsGet");
+			assert(
+				allModelState.ok === true &&
+					allModelState.value.available.length === 32 &&
+					allModelState.value.visible.length === 32 &&
+					allModelState.value.customized === false,
+				"modelsGet defaults to every built-in model"
+			);
+			const pickedModels = ["deepseek-v4-flash", "glm-5.3-flash"];
+			const narrowed = await callRoute(route, "modelsSet", { visible: [...pickedModels, "not-a-real-model"] });
+			assert(narrowed.ok === true, "modelsSet accepts a visibility allowlist");
+			assert(
+				JSON.stringify(narrowed.value.visible) === JSON.stringify(pickedModels) && narrowed.value.customized === true,
+				"modelsSet canonicalizes the allowlist and ignores unknown ids"
+			);
+			const filtered = await adapter.listModels("workbuddy");
+			assert(JSON.stringify(filtered.map((entry) => entry.id)) === JSON.stringify(pickedModels), "listModels returns only visible models");
+			assert(filtered.every((entry) => entry.provider === "workbuddy"), "filtered entries still carry provider");
+			const filteredSecond = await adapter.listModels("workbuddy2");
+			assert(
+				JSON.stringify(filteredSecond.map((entry) => entry.id)) === JSON.stringify(pickedModels),
+				"visibility applies to every WorkBuddy provider route"
+			);
+			assert(
+				JSON.stringify(fake.emits.filter((entry) => entry.event === "llm/models-updated").map((entry) => entry.payload)) ===
+					JSON.stringify(["workbuddy", "workbuddy2"]),
+				"modelsSet emits llm/models-updated for each registered provider"
+			);
+			const savedModelChoice = JSON.parse(await fs.readFile(path.join(config.dataDir, "settings.json"), "utf8"));
+			assert(JSON.stringify(savedModelChoice.models.visible) === JSON.stringify(pickedModels), "model visibility persisted to settings.json");
+			const hiddenModel = await adapter.resolveModel("workbuddy", "hunyuan-chat");
+			assert(hiddenModel.id === "hunyuan-chat", "hidden model remains resolvable for existing sessions");
+
+			const cleared = await callRoute(route, "modelsSet", { visible: [] });
+			assert(cleared.ok === true && cleared.value.visible.length === 0, "empty allowlist is accepted");
+			assert((await adapter.listModels("workbuddy")).length === 0, "empty allowlist hides every model");
+			const invalidModels = await callRoute(route, "modelsSet", { visible: "deepseek-v4-flash" });
+			assert(invalidModels.ok === false && invalidModels.error.code === "invalid-models", "non-array visibility rejected");
+			await callRoute(route, "modelsSet", { visible: pickedModels });
+			await callRoute(route, "displaySet", { sidebarEnabled: true, deepseek: true });
+			const savedAfterDisplay = JSON.parse(await fs.readFile(path.join(config.dataDir, "settings.json"), "utf8"));
+			assert(
+				JSON.stringify(savedAfterDisplay.models.visible) === JSON.stringify(pickedModels),
+				"display settings save preserves model visibility"
+			);
+			const reloaded = makeCtx();
+			apply(reloaded.ctx, config);
+			await waitFor(() => reloaded.getAdapter() !== null);
+			assert(
+				JSON.stringify((await reloaded.getAdapter().listModels("workbuddy")).map((entry) => entry.id)) ===
+					JSON.stringify(pickedModels),
+				"saved model visibility survives a Host restart"
+			);
+
 			const resolved = await adapter.resolveModel("workbuddy", "deepseek-v4-flash");
 			assert(resolved.context.contextWindow === 128000 && resolved.defaultMaxTokens === 16384, "model metadata");
 			assert(resolved.reasoning && resolved.reasoning.defaultEffort === "max", "thinking model reasoning metadata");
@@ -271,7 +335,6 @@ try {
 			assert(requests[1].body.conversationId === "conv-abc", "conversationId reused for session");
 
 			// Rename updates provider metadata; delete shrinks the route set.
-			const route = fake.getRoute();
 			const renamed = await callRoute(route, "renameAccount", { id: "primary", label: "新名字" });
 			assert(renamed.ok === true, "rename via route ok");
 			assert(adapter.providerInfo("workbuddy").name === "新名字", "provider display name follows account rename");
@@ -279,6 +342,44 @@ try {
 			assert(removed.ok === true, "remove secondary ok");
 			assert(fake.getRoutes().length === 1 && fake.getRoutes()[0] === "workbuddy", "routes shrink after account removal");
 			assert(fake.replaceCalls.some((call) => call.length === 1 && call[0] === "workbuddy"), "adapter replace called with remaining routes");
+		} finally {
+			await removeTempDir(dir);
+		}
+	}
+
+	// 2b) Plugin config supplies the default allowlist; a settings-page choice overrides it.
+	{
+		const { dir, config } = await makeConfig();
+		try {
+			config.visibleModels = ["glm-5.3-flash", "deepseek-v4-flash", "nope", "deepseek-v4-flash"];
+			const fake = makeCtx();
+			apply(fake.ctx, config);
+			await waitFor(() => fake.getAdapter() !== null);
+			const adapter = fake.getAdapter();
+			assert(
+				JSON.stringify((await adapter.listModels("workbuddy")).map((entry) => entry.id)) ===
+					JSON.stringify(["deepseek-v4-flash", "glm-5.3-flash"]),
+				"config.visibleModels limits the catalog in canonical order"
+			);
+			const configuredState = await callRoute(fake.getRoute(), "modelsGet");
+			assert(
+				configuredState.ok === true &&
+					configuredState.value.customized === false &&
+					JSON.stringify(configuredState.value.visible) === JSON.stringify(["deepseek-v4-flash", "glm-5.3-flash"]),
+				"configured default reported as not customized"
+			);
+			assert(
+				normalizeVisibleModels(undefined) === null && JSON.stringify(normalizeVisibleModels([])) === "[]",
+				"normalizeVisibleModels distinguishes unset from empty"
+			);
+			const overridden = await callRoute(fake.getRoute(), "modelsSet", { visible: ["hunyuan-chat"] });
+			assert(
+				overridden.ok === true &&
+					overridden.value.customized === true &&
+					JSON.stringify((await adapter.listModels("workbuddy2")).map((entry) => entry.id)) ===
+						JSON.stringify(["hunyuan-chat"]),
+				"settings.json choice overrides configured visibleModels"
+			);
 		} finally {
 			await removeTempDir(dir);
 		}

@@ -132,6 +132,13 @@ const zhKeys = Object.keys(dictionaries.zh).sort();
 const enKeys = Object.keys(dictionaries.en).sort();
 assert(JSON.stringify(zhKeys) === JSON.stringify(enKeys), "zh and en dictionaries share identical keys");
 assert(
+	zhKeys.includes("settings.modelsSection") &&
+		zhKeys.includes("settings.modelsHint") &&
+		zhKeys.includes("settings.modelsSaved") &&
+		zhKeys.includes("settings.modelsError"),
+	"model visibility copy is present"
+);
+assert(
 	zhKeys.every((key) => dictionaries.zh[key].length > 0 && dictionaries.en[key].length > 0),
 	"no empty dictionary entries"
 );
@@ -171,5 +178,12 @@ assert(
 	"injected share provides host call function"
 );
 assert(typeof localeDisposed === "boolean", "locale disposal hook is disposable");
+assert(
+	source.includes('rpc("modelsSet"') &&
+		source.includes('t("settings.modelsSection")') &&
+		source.includes("settingsStyles.modelsGrid") &&
+		source.includes("visibleModelList"),
+	"settings page wires model visibility controls"
+);
 
 console.log("ALL CLIENT STRUCTURE CHECKS PASSED");

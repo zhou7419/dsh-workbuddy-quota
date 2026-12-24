@@ -42,6 +42,7 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
   - **总开关**：关闭后隐藏全部左下角额度徽标
   - **分别开关**：每个 WorkBuddy 账号可单独控制是否显示左下角徽标，DeepSeek 余额也有独立开关
   - 开关状态立即生效并持久化到 `settings.json`
+- **模型选择器显示**：设置页可逐个勾选要在 DSH 模型选择器中显示的 WorkBuddy 模型，支持全选和清空，立即刷新模型列表并持久化到 `settings.json`；对所有 WorkBuddy 账号生效
 
 ## WorkBuddy 模型接入
 
@@ -50,6 +51,8 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
 - 账号列表中的第 1 个账号注册为 provider `workbuddy`，第 2 个账号注册为 `workbuddy2`，更多账号注册为 `workbuddy-<account id>`
 - provider 显示名称跟随账号名称，账号改名后模型选择器里的名称也会同步更新；删除账号后对应模型路由自动移除
 - 支持 WorkBuddy 对话模型全集（`deepseek-v4-flash`、`deepseek-v4-pro`、`glm-5.3-flash`、`hunyuan-chat`、`kimi-k2.5` 等 32 个对话模型）
+- 模型选择器默认显示全部 32 个模型；可在 **设置 → dsh-workbuddy → 模型选择器显示** 中勾选需要的模型，或通过插件配置 `visibleModels` 指定默认白名单
+- `visibleModels` 只影响 `listModels()` 公布的模型目录（即 GUI 选择器）；隐藏模型不会删除模型能力，`resolveModel()` 仍接受全部内置模型，已有会话或程序化调用不受影响。GUI 的提交要求模型在当前目录中，因此把会话正在使用的模型隐藏后需要切换到已勾选的模型
 - 支持 SSE 流式输出、`reasoning_content` 思考内容、OpenAI 风格 tools / tool_calls、`reasoning_effort`（off/low/medium/high/max，默认 max）、usage 统计
 - 直接复用账号凭证的自动刷新（401 自动续期一次，与额度/签到共用同一把凭证锁）
 - WorkBuddy 上游会拦截带 `User-Agent` 的请求（返回 `request illegal`），因此模型请求按 WorkBuddy 客户端行为不发送 `User-Agent`
@@ -64,7 +67,7 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
   accounts.json          # 账号列表（不包含 token）
   accounts/<id>.json     # 每个账号的设备授权凭证，权限 0600
   state.json             # 每个账号的签到状态
-  settings.json          # 左下角额度显示总开关和分别开关
+  settings.json          # 左下角额度显示开关和模型显示白名单
   checkin.log            # JSON Lines 签到/账号操作日志
 ```
 
@@ -94,6 +97,7 @@ DSH（DeepSeek Harness）插件：在设置中管理 WorkBuddy 账号，查看�
 | `checkinTimeZone` | `Asia/Shanghai` | 每日签到使用的 IANA 时区 |
 | `deepseekBaseURL` | `https://api.deepseek.com` | DeepSeek 余额接口地址 |
 | `deepseekApiKeyRef` | `DEEPSEEK_API_KEY` | DeepSeek API Key 的凭证引用名 |
+| `visibleModels` | 全部 32 个内置模型 | 可选模型 ID 数组，设置页展示哪些 WorkBuddy 模型；空数组表示全部隐藏，未配置或设置页未自定义时使用此默认白名单（设置页保存的选择优先） |
 | `credentialsPath` | — | 旧版兼容：迁移用第一份旧凭证路径 |
 | `secondaryCredentialsPath` | — | 旧版兼容：迁移用第二份旧凭证路径 |
 
@@ -119,4 +123,4 @@ node test/test-client.mjs       # 客户端模块注册、字典、设置页与�
 - 插件定时器依赖 DSH Host 运行。桌面端关闭期间不会执行，但下次启动会补签当天未处理的账号。
 - 每日签到在第一个账号到达 `checkinTime` 后，把当天尚未处理的账号作为一个批次依次执行，账号之间保持 `checkinIntervalMs` 间隔。
 - WorkBuddy 标志取自 WorkBuddy 官网品牌资源，用于标识 WorkBuddy 服务；其余代码为 MIT 许可。
-- 本插件只读取凭证、查询积分和调用 WorkBuddy 签到接口，不会修改模型网关配置。
+- 额度与签到部分只读取凭证、查询积分和调用 WorkBuddy 签到接口；模型接入由本插件注册的 LLM Adapter 提供，详见上文。
